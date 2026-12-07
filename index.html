@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="theme-color" content="#111827">
+  <title>SD Notes</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 700px; margin: auto; padding: 1rem; line-height: 1.6; }
+    input#q { width: 100%; box-sizing: border-box; padding: .6rem; font-size: 1rem; margin: .5rem 0 1rem; border-radius: 6px; border: 1px solid #8886; background: transparent; color: inherit; }
+    details { border-bottom: 1px solid #8883; padding: .4rem 0; }
+    summary { cursor: pointer; font-weight: 600; padding: .4rem 0; }
+    pre { overflow-x: auto; background: #0002; padding: .5rem; border-radius: 6px; }
+    code { background: #0001; padding: 0 .25rem; border-radius: 4px; }
+    table { border-collapse: collapse; display: block; overflow-x: auto; }
+    td, th { border: 1px solid #8884; padding: .3rem .6rem; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #111827; color: #e5e7eb; }
+      a { color: #93c5fd; }
+    }
+  </style>
+</head>
+<body>
+  <input id="q" type="search" placeholder="Search concepts...">
+  <div id="content">Loading...</div>
+  <script src="marked.min.js"></script>
+  <script>
+    const box = document.getElementById('content');
+    fetch('notes.md')
+      .then(r => r.text())
+      .then(t => {
+        box.innerHTML = marked.parse(t);
+        const kids = [...box.children];
+        box.innerHTML = '';
+        let cur = null;
+        kids.forEach(el => {
+          if (el.tagName === 'H2') {
+            cur = document.createElement('details');
+            const sm = document.createElement('summary');
+            sm.textContent = el.textContent;
+            cur.appendChild(sm);
+            box.appendChild(cur);
+          } else if (el.tagName === 'H1') {
+            cur = null;
+            box.appendChild(el);
+          } else if (cur) cur.appendChild(el);
+          else box.appendChild(el);
+        });
+      })
+      .catch(() => box.textContent = 'Could not load notes.');
+    document.getElementById('q').addEventListener('input', e => {
+      const v = e.target.value.toLowerCase().trim();
+      box.querySelectorAll('details').forEach(d => {
+        const hit = !v || d.textContent.toLowerCase().includes(v);
+        d.style.display = hit ? '' : 'none';
+        d.open = !!v && hit;
+      });
+    });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  </script>
+</body>
+</html>
