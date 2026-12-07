@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="SD Notes">
+  <meta name="theme-color" content="#111827">
+  <title>SD Notes</title>
+  <style>
+    :root { --bg:#fff; --fg:#111827; --muted:#6b7280; --line:#8884; --accent:#2563eb; --panel:#f3f4f6; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#111827; --fg:#e5e7eb; --muted:#9ca3af; --accent:#93c5fd; --panel:#1f2937; }
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,sans-serif; line-height:1.6; }
+    a { color: var(--accent); }
+
+    header { position:sticky; top:0; z-index:20; background:var(--bg); border-bottom:1px solid var(--line);
+             display:flex; align-items:center; gap:.6rem; padding:.5rem .8rem; }
+    #menu { font-size:1.5rem; line-height:1; background:none; border:0; color:inherit; cursor:pointer; padding:.2rem .4rem; }
+    #crumbs { font-size:.85rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    #crumbs b { color:var(--fg); font-weight:600; }
+
+    nav#side { position:fixed; top:0; left:0; bottom:0; width:280px; max-width:85vw; background:var(--panel);
+               overflow-y:auto; transform:translateX(-100%); transition:transform .2s; z-index:40; padding:1rem; }
+    nav#side.open { transform:none; }
+    #overlay { display:none; position:fixed; inset:0; background:#0006; z-index:30; }
+    #overlay.show { display:block; }
+    nav .brand { font-weight:700; font-size:1.1rem; margin-bottom:.5rem; }
+    nav h4 { margin:1rem 0 .3rem; font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+    nav h4 a { color:inherit; text-decoration:none; }
+    nav a.item { display:block; padding:.3rem .5rem; border-radius:6px; color:inherit; text-decoration:none; font-size:.95rem; }
+    nav a.item:hover { background:var(--line); }
+    nav a.item.active { color:var(--accent); font-weight:600; background:var(--line); }
+
+    main { max-width:700px; margin:auto; padding:1rem; }
+    input#q { width:100%; padding:.6rem; font-size:1rem; margin:.5rem 0 1rem; border-radius:6px;
+              border:1px solid var(--line); background:transparent; color:inherit; }
+    h1, details { scroll-margin-top:60px; }
+    details { border-bottom:1px solid var(--line); padding:.4rem 0; }
+    summary { cursor:pointer; font-weight:600; padding:.4rem 0; }
+    pre { overflow-x:auto; background:#0002; padding:.5rem; border-radius:6px; }
+    code { background:#0001; padding:0 .25rem; border-radius:4px; }
+    table { border-collapse:collapse; display:block; overflow-x:auto; }
+    td, th { border:1px solid var(--line); padding:.3rem .6rem; }
+
+    @media (min-width: 900px) {
+      body { padding-left:280px; }
+      nav#side { transform:none; z-index:10; }
+      #menu { display:none; }
+      #overlay, #overlay.show { display:none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <button id="menu" aria-label="Open topics">&#9776;</button>
+    <div id="crumbs"><b>SD Notes</b></div>
+  </header>
+  <div id="overlay"></div>
+  <nav id="side"><div class="brand">SD Notes</div></nav>
+  <main>
+    <input id="q" type="search" placeholder="Search concepts...">
+    <div id="content">Loading...</div>
+  </main>
+
+  <script src="marked.min.js"></script>
+  <script>
+    const box = document.getElementById('content');
+    const nav = document.getElementById('side');
+    const overlay = document.getElementById('overlay');
+    const crumbs = document.getElementById('crumbs');
+    const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+    const openNav = () => { nav.classList.add('open'); overlay.classList.add('show'); };
+    const closeNav = () => { nav.classList.remove('open'); overlay.classList.remove('show'); };
+    document.getElementById('menu').onclick = () => nav.classList.contains('open') ? closeNav() : openNav();
+    overlay.onclick = closeNav;
+
+    function go(id, pushHash = true) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (el.tagName === 'DETAILS') el.open = true;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (pushHash) history.replaceState(null, '', '#' + id);
+      closeNav();
+    }
+
+    const sections = [];   // {h4, links:[], dets:[]}
+
+    function build(md) {
+      box.innerHTML = marked.parse(md);
+      const kids = [...box.children];
+      box.innerHTML = '';
+      let cur = null, sec = null;
+      kids.forEach(el => {
+        if (el.tagName === 'H1' && /^\d+\./.test(el.textContent)) {
+          el.id = slug(el.textContent);
+          box.appendChild(el);
+          const h4 = document.createElement('h4');
+          const a = document.createElement('a');
+          a.href = '#' + el.id; a.textContent = el.textContent;
+          a.onclick = e => { e.preventDefault(); go(el.id); };
+          h4.appendChild(a);
+          nav.appendChild(h4);
+          sec = { h4, links: [], dets: [] };
+          sections.push(sec);
+          cur = null;
+        } else if (el.tagName === 'H2') {
+          cur = document.createElement('details');
+          cur.id = slug(el.textContent);
+          const sm = document.createElement('summary');
+          sm.textContent = el.textContent;
+          cur.appendChild(sm);
+          box.appendChild(cur);
+          const a = document.createElement('a');
+          a.className = 'item'; a.href = '#' + cur.id; a.textContent = el.textContent;
+          a.dataset.id = cur.id;
+          const id = cur.id;
+          a.onclick = e => { e.preventDefault(); go(id); };
+          nav.appendChild(a);
+          if (sec) { sec.links.push(a); sec.dets.push(cur); }
+        } else if (el.tagName === 'H1') {
+          cur = null; box.appendChild(el);
+        } else if (cur) cur.appendChild(el);
+        else box.appendChild(el);
+      });
+      if (location.hash) setTimeout(() => go(decodeURIComponent(location.hash.slice(1)), false), 50);
+      updateCrumbs();
+    }
+
+    // Breadcrumbs + active link follow scroll
+    let ticking = false;
+    function updateCrumbs() {
+      let secT = '', topic = '', topicId = '';
+      box.querySelectorAll('h1[id], details[id]').forEach(m => {
+        if (m.offsetParent === null) return;
+        if (m.getBoundingClientRect().top <= 80) {
+          if (m.tagName === 'H1') { secT = m.textContent; topic = ''; topicId = ''; }
+          else { topic = m.firstChild.textContent; topicId = m.id; }
+        }
+      });
+      crumbs.textContent = '';
+      const add = (t, bold) => {
+        if (crumbs.childNodes.length) crumbs.appendChild(document.createTextNode(' \u203A '));
+        const s = document.createElement(bold ? 'b' : 'span'); s.textContent = t; crumbs.appendChild(s);
+      };
+      add('SD Notes', !secT);
+      if (secT) add(secT, !topic);
+      if (topic) add(topic, true);
+      nav.querySelectorAll('a.item').forEach(a => {
+        const on = a.dataset.id === topicId;
+        a.classList.toggle('active', on);
+        if (on && nav.scrollHeight > nav.clientHeight) {
+          if (a.offsetTop < nav.scrollTop + 40 || a.offsetTop > nav.scrollTop + nav.clientHeight - 60)
+            nav.scrollTop = a.offsetTop - 100;
+        }
+      });
+    }
+    window.addEventListener('scroll', () => {
+      if (!ticking) { ticking = true; requestAnimationFrame(() => { updateCrumbs(); ticking = false; }); }
+    }, { passive: true });
+
+    // Search filters both content and nav
+    document.getElementById('q').addEventListener('input', e => {
+      const v = e.target.value.toLowerCase().trim();
+      sections.forEach(s => {
+        let any = false;
+        s.dets.forEach((d, i) => {
+          const hit = !v || d.textContent.toLowerCase().includes(v);
+          d.style.display = hit ? '' : 'none';
+          s.links[i].style.display = hit ? '' : 'none';
+          d.open = !!v && hit;
+          if (hit) any = true;
+        });
+        s.h4.style.display = any ? '' : 'none';
+      });
+      updateCrumbs();
+    });
+
+    fetch('notes.md')
+      .then(r => r.text())
+      .then(build)
+      .catch(() => box.textContent = 'Could not load notes.');
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  </script>
+</body>
+</html>
